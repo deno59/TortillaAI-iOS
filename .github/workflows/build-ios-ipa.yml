@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           PROJECT="$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
-          xcodebuild -resolvePackageDependencies -project "$PROJECT"
-          xcodebuild -project "$PROJECT" -target TortillaAI -configuration Release -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/TortillaBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme TortillaAI
+          xcodebuild -project "$PROJECT" -scheme TortillaAI -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/TortillaBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
           test -d "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
