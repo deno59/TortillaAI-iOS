@@ -1,0 +1,42 @@
+name: Build TortillaAI IPA for ESign
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract iOS project from source archive
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/source"
+          unzip -q "$GITHUB_WORKSPACE/TortillaAI-iOS-ESign-Source.zip" -d "$RUNNER_TEMP/source"
+          test -d "$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
+
+      - name: Build unsigned iPhone app
+        shell: bash
+        run: |
+          PROJECT="$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
+          xcodebuild -resolvePackageDependencies -project "$PROJECT"
+          xcodebuild -project "$PROJECT" -target TortillaAI -configuration Release -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/TortillaBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/TortillaAI.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/TortillaAI-unsigned.ipa" Payload
+
+      - name: Upload IPA for ESign
+        uses: actions/upload-artifact@v4
+        with:
+          name: TortillaAI-unsigned-IPA
+          path: TortillaAI-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
