@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -163,14 +164,11 @@ jobs:
         shell: bash
         run: |
           xcodebuild \
-            -resolvePackageDependencies \
-            -project "$IOS_DIR/TortillaAI.xcodeproj"
-
-          xcodebuild \
             -project "$IOS_DIR/TortillaAI.xcodeproj" \
             -target TortillaAI \
             -configuration Release \
             -sdk iphoneos \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/BuildOut"
