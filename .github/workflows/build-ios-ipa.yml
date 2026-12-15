@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -129,20 +129,21 @@ jobs:
           settings = (
               "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; "
               "CODE_SIGN_STYLE = Manual; "
+              "CURRENT_PROJECT_VERSION = 2; "
               "DEVELOPMENT_TEAM = \"\"; "
               "GENERATE_INFOPLIST_FILE = YES; "
               "INFOPLIST_KEY_NSMicrophoneUsageDescription = \"Wird für Spracheingabe genutzt.\"; "
               "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = \"Wird für lokales Diktat genutzt.\"; "
-          "LD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\"; "
-          "CURRENT_PROJECT_VERSION = 2; "
+              "INFOPLIST_KEY_UILaunchScreen_Generation = YES; "
+              "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait; "
               "IPHONEOS_DEPLOYMENT_TARGET = 16.4; "
+              "LD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\"; "
               "PRODUCT_BUNDLE_IDENTIFIER = de.tortilladih.tortillaai.ios; "
               "PRODUCT_NAME = \"$(TARGET_NAME)\"; "
               "SDKROOT = iphoneos; "
               "SUPPORTED_PLATFORMS = iphoneos; "
               "SWIFT_VERSION = 5.9; "
-              "TARGETED_DEVICE_FAMILY = \"1\"; "
-              "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;"
+              "TARGETED_DEVICE_FAMILY = \"1\";"
           )
 
           out.append(f"\t\t{dbg_cfg} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-Onone\";}}; name = Debug; }};")
