@@ -104,7 +104,7 @@ jobs:
           out.append("\t\t\thasScannedForEncodings = 0;")
           out.append("\t\t\tknownRegions = (en,de,Base,);")
           out.append(f"\t\t\tmainGroup = {main_grp};")
-          out.append("\t\t\tpackageReferences = ();")
+          out.append(f"\t\t\tpackageReferences = ({pkg_ref} /* LlamaSwift */,);")
           out.append("\t\t\tproductRefGroup = Products;")
           out.append("\t\t\tprojectDirPath = \"\";")
           out.append("\t\t\tprojectRoot = \"\";")
@@ -115,14 +115,14 @@ jobs:
           src_bfiles = "".join(f"{bfiles[f]} /* {f} in Sources */," for f in swift_files)
           out.append(f"\t\t{src_phase} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_bfiles}); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          out.append(f"\t\t{pkg_ref} /* LlamaSwift */ = {{")
+          out.append(f"\t\t{pkg_ref} /* XCRemoteSwiftPackageReference \"llama.swift\" */ = {{")
           out.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
           out.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
-          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
+          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 2.10549.0;};")
           out.append("\t\t};")
           out.append(f"\t\t{pkg_dep} /* LlamaSwift */ = {{")
           out.append("\t\t\tisa = XCSwiftPackageProductDependency;")
-          out.append(f"\t\t\tpackage = {pkg_ref};")
+          out.append(f"\t\t\tpackage = {pkg_ref} /* XCRemoteSwiftPackageReference \"llama.swift\" */;")
           out.append("\t\t\tproductName = LlamaSwift;")
           out.append("\t\t};")
 
@@ -166,6 +166,14 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
+
+      - name: Resolve Swift package dependencies
+        shell: bash
+        run: |
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project "$IOS_DIR/TortillaAI.xcodeproj" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages"
 
       - name: Build unsigned iPhone app
         shell: bash
