@@ -1,4 +1,24 @@
-- name: Generate Xcode project from Swift sources
+name: Build TortillaAI IPA for ESign
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "local ai/ios-app/**"
+      - "ios-app/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Generate Xcode project from Swift sources
         shell: bash
         run: |
           python3 - <<'PY'
@@ -13,7 +33,7 @@
                   break
 
           if not src_dir:
-              print("Repository contents:")
+              print("Repository files:")
               for r, d, f in os.walk("."):
                   if ".git" not in r:
                       print(" ", r, f)
@@ -100,7 +120,7 @@
           lines.append("\t\t\thasScannedForEncodings = 0;")
           lines.append("\t\t\tknownRegions = (en,de,Base,);")
           lines.append(f"\t\t\tmainGroup = {main_group};")
-          lines.append(f"\t\t\tpackageReferences = ({pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */,);")
+          lines.append("\t\t\tpackageReferences = ();")
           lines.append("\t\t\tproductRefGroup = Products;")
           lines.append("\t\t\tprojectDirPath = \"\";")
           lines.append("\t\t\tprojectRoot = \"\";")
@@ -111,14 +131,14 @@
           src_build_files = "".join(f"{build_files[f]} /* {f} in Sources */," for f in swift_files)
           lines.append(f"\t\t{sources_phase_id} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_build_files}); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          lines.append(f"\t\t{pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */ = {{")
+          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
           lines.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
           lines.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
           lines.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
           lines.append("\t\t};")
           lines.append(f"\t\t{pkg_prod_dep_id} /* LlamaSwift */ = {{")
           lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
-          lines.append(f"\t\t\tpackage = {pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */;")
+          lines.append(f"\t\t\tpackage = {pkg_ref_id};")
           lines.append("\t\t\tproductName = LlamaSwift;")
           lines.append("\t\t};")
 
@@ -156,3 +176,34 @@
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
+
+      - name: Build unsigned iPhone app
+        shell: bash
+        run: |
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project "$IOS_DIR/TortillaAI.xcodeproj"
+
+          xcodebuild \
+            -project "$IOS_DIR/TortillaAI.xcodeproj" \
+            -target TortillaAI \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/TortillaBuild" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+          APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/TortillaAI.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/TortillaAI-unsigned.ipa" Payload
+
+      - name: Upload IPA for ESign
+        uses: actions/upload-artifact@v4
+        with:
+          name: TortillaAI-unsigned-IPA
+          path: TortillaAI-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
