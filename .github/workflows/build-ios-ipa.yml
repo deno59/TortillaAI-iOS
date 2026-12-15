@@ -104,7 +104,7 @@ jobs:
           out.append("\t\t\thasScannedForEncodings = 0;")
           out.append("\t\t\tknownRegions = (en,de,Base,);")
           out.append(f"\t\t\tmainGroup = {main_grp};")
-          out.append("\t\t\tpackageReferences = ();")
+          out.append(f"\t\t\tpackageReferences = ({pkg_ref} /* LlamaSwift */,);")
           out.append("\t\t\tproductRefGroup = Products;")
           out.append("\t\t\tprojectDirPath = \"\";")
           out.append("\t\t\tprojectRoot = \"\";")
@@ -118,7 +118,7 @@ jobs:
           out.append(f"\t\t{pkg_ref} /* LlamaSwift */ = {{")
           out.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
           out.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
-          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
+          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 3.0.0;};")
           out.append("\t\t};")
           out.append(f"\t\t{pkg_dep} /* LlamaSwift */ = {{")
           out.append("\t\t\tisa = XCSwiftPackageProductDependency;")
@@ -133,6 +133,8 @@ jobs:
               "GENERATE_INFOPLIST_FILE = YES; "
               "INFOPLIST_KEY_NSMicrophoneUsageDescription = \"Wird für Spracheingabe genutzt.\"; "
               "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = \"Wird für lokales Diktat genutzt.\"; "
+          "LD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\"; "
+          "CURRENT_PROJECT_VERSION = 2; "
               "IPHONEOS_DEPLOYMENT_TARGET = 16.4; "
               "PRODUCT_BUNDLE_IDENTIFIER = de.tortilladih.tortillaai.ios; "
               "PRODUCT_NAME = \"$(TARGET_NAME)\"; "
@@ -158,6 +160,13 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
+
+      - name: Resolve Swift package dependencies
+        shell: bash
+        run: |
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project "$IOS_DIR/TortillaAI.xcodeproj"
 
       - name: Build unsigned iPhone app
         shell: bash
