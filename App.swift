@@ -25,6 +25,7 @@ struct TortillaRootView: View {
     @StateObject private var chatVM = ChatViewModel()
     @State private var showModelManager = false
     @State private var showSidebar = false
+    private let historyDrawerWidth: CGFloat = 320
     @AppStorage("tortillaai.modelManagerSeen") private var modelManagerSeen = false
     @FocusState private var isInputFocused: Bool
 
@@ -41,7 +42,7 @@ struct TortillaRootView: View {
                 conversationFeed
                 composerDock
             }
-            .offset(x: showSidebar ? 276 : 0)
+            .offset(x: showSidebar ? historyDrawerWidth : 0)
             .scaleEffect(showSidebar ? 0.97 : 1.0)
             .disabled(showSidebar)
             .animation(.snappy(duration: 0.3), value: showSidebar)
@@ -81,7 +82,7 @@ struct TortillaRootView: View {
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showModelManager) {
             ModelManagerView(store: modelStore)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
         .task {
@@ -93,7 +94,7 @@ struct TortillaRootView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 Haptics.light()
                 isInputFocused = false
@@ -114,6 +115,8 @@ struct TortillaRootView: View {
                 HStack(spacing: 6) {
                     Text("TortillaAI")
                         .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(StudioPalette.textPrimary)
                     Circle()
                         .fill(modelStore.selectedModelURL != nil ? Color(red: 0.32, green: 0.82, blue: 0.52) : Color(red: 0.92, green: 0.62, blue: 0.24))
@@ -123,9 +126,11 @@ struct TortillaRootView: View {
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(StudioPalette.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
+            .layoutPriority(1)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Button {
                 chatVM.createNewSession()
@@ -143,21 +148,30 @@ struct TortillaRootView: View {
                 Haptics.light()
                 showModelManager = true
             } label: {
-                HStack(spacing: 5) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "cpu")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Modelle")
+                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.horizontal, 8)
+
                     Image(systemName: "cpu")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("Modelle")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 36, height: 36)
                 }
                 .foregroundStyle(StudioPalette.textPrimary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
                 .background(StudioPalette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(StudioPalette.hairline, lineWidth: 1))
             }
             .buttonStyle(TactileButtonStyle())
+            .accessibilityLabel("Modelle")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
     }
@@ -432,7 +446,7 @@ struct TortillaRootView: View {
             }
         }
         .padding(16)
-        .frame(width: 276)
+        .frame(width: historyDrawerWidth)
         .frame(maxHeight: .infinity)
         .background(StudioPalette.surface)
         .overlay(alignment: .trailing) {
