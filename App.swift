@@ -5,6 +5,7 @@ struct TortillaAIApp: App {
     var body: some Scene {
         WindowGroup {
             TortillaRootView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -79,6 +80,7 @@ struct TortillaRootView: View {
                 .zIndex(3)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showModelManager) {
             ModelManagerView(store: modelStore)

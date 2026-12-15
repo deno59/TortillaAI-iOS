@@ -141,7 +141,8 @@ jobs:
               "SDKROOT = iphoneos; "
               "SUPPORTED_PLATFORMS = iphoneos; "
               "SWIFT_VERSION = 5.9; "
-              "TARGETED_DEVICE_FAMILY = \"1\";"
+              "TARGETED_DEVICE_FAMILY = \"1\"; "
+              "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;"
           )
 
           out.append(f"\t\t{dbg_cfg} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-Onone\";}}; name = Debug; }};")
