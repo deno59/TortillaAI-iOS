@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -104,7 +104,7 @@ jobs:
           out.append("\t\t\thasScannedForEncodings = 0;")
           out.append("\t\t\tknownRegions = (en,de,Base,);")
           out.append(f"\t\t\tmainGroup = {main_grp};")
-          out.append(f"\t\t\tpackageReferences = ({pkg_ref} /* LlamaSwift */,);")
+          out.append("\t\t\tpackageReferences = ();")
           out.append("\t\t\tproductRefGroup = Products;")
           out.append("\t\t\tprojectDirPath = \"\";")
           out.append("\t\t\tprojectRoot = \"\";")
@@ -118,7 +118,7 @@ jobs:
           out.append(f"\t\t{pkg_ref} /* LlamaSwift */ = {{")
           out.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
           out.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
-          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 3.0.0;};")
+          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
           out.append("\t\t};")
           out.append(f"\t\t{pkg_dep} /* LlamaSwift */ = {{")
           out.append("\t\t\tisa = XCSwiftPackageProductDependency;")
@@ -134,7 +134,9 @@ jobs:
               "GENERATE_INFOPLIST_FILE = YES; "
               "INFOPLIST_KEY_NSMicrophoneUsageDescription = \"Wird für Spracheingabe genutzt.\"; "
               "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = \"Wird für lokales Diktat genutzt.\"; "
+              "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; "
               "INFOPLIST_KEY_UILaunchScreen_Generation = YES; "
+              "INFOPLIST_KEY_UIRequiresFullScreen = YES; "
               "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait; "
               "IPHONEOS_DEPLOYMENT_TARGET = 16.4; "
               "LD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\"; "
@@ -142,6 +144,8 @@ jobs:
               "PRODUCT_NAME = \"$(TARGET_NAME)\"; "
               "SDKROOT = iphoneos; "
               "SUPPORTED_PLATFORMS = iphoneos; "
+              "SUPPORTS_MACCATALYST = NO; "
+              "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; "
               "SWIFT_VERSION = 5.9; "
               "TARGETED_DEVICE_FAMILY = \"1\";"
           )
@@ -163,13 +167,6 @@ jobs:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
 
-      - name: Resolve Swift package dependencies
-        shell: bash
-        run: |
-          xcodebuild \
-            -resolvePackageDependencies \
-            -project "$IOS_DIR/TortillaAI.xcodeproj"
-
       - name: Build unsigned iPhone app
         shell: bash
         run: |
@@ -178,6 +175,7 @@ jobs:
             -target TortillaAI \
             -configuration Release \
             -sdk iphoneos \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/BuildOut"
