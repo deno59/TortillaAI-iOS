@@ -18,35 +18,29 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Generate Xcode project from Swift sources
+      - name: Prepare Xcode project
         shell: bash
         run: |
           python3 - <<'PY'
           import os, uuid, pathlib
 
-          src_dir = None
+          swift_dir = None
           for root, dirs, files in os.walk("."):
               if ".git" in root.split(os.sep):
                   continue
               if "App.swift" in files:
-                  src_dir = root
+                  swift_dir = root
                   break
 
-          if not src_dir:
-              print("Repository files:")
-              for r, d, f in os.walk("."):
-                  if ".git" not in r:
-                      print(" ", r, f)
-              raise SystemExit("Swift source folder containing App.swift not found.")
+          if not swift_dir:
+              raise SystemExit("App.swift not found in repository.")
 
           swift_files = sorted([
-              f for f in os.listdir(src_dir)
-              if f.endswith(".swift") and os.path.isfile(os.path.join(src_dir, f))
+              f for f in os.listdir(swift_dir)
+              if f.endswith(".swift") and os.path.isfile(os.path.join(swift_dir, f))
           ])
-          if not swift_files:
-              raise SystemExit("No .swift files found in source folder.")
 
-          src_path = pathlib.Path(src_dir).resolve()
+          src_path = pathlib.Path(swift_dir).resolve()
           ios_dir = src_path.parent
           proj_dir = ios_dir / "TortillaAI.xcodeproj"
           proj_dir.mkdir(parents=True, exist_ok=True)
@@ -54,95 +48,85 @@ jobs:
           def uid():
               return uuid.uuid4().hex[:24].upper()
 
-          build_config_debug = uid()
-          build_config_release = uid()
-          proj_config_list = uid()
-          target_config_debug = uid()
-          target_config_release = uid()
-          target_config_list = uid()
-          main_group = uid()
-          src_group = uid()
-          products_group = uid()
-          project_id = uid()
-          target_id = uid()
-          sources_phase_id = uid()
-          frameworks_phase_id = uid()
-          resources_phase_id = uid()
-          app_ref_id = uid()
-          pkg_ref_id = uid()
-          pkg_prod_dep_id = uid()
-          pkg_build_file_id = uid()
+          dbg_cfg, rel_cfg = uid(), uid()
+          proj_cfg_list = uid()
+          t_dbg_cfg, t_rel_cfg = uid(), uid()
+          t_cfg_list = uid()
+          main_grp, src_grp, prod_grp = uid(), uid(), uid()
+          proj_id, tgt_id = uid(), uid()
+          src_phase, fw_phase, res_phase = uid(), uid(), uid()
+          app_ref, pkg_ref, pkg_dep, pkg_bf = uid(), uid(), uid(), uid()
 
-          file_refs = {f: uid() for f in swift_files}
-          build_files = {f: uid() for f in swift_files}
+          frefs = {f: uid() for f in swift_files}
+          bfiles = {f: uid() for f in swift_files}
 
-          lines = []
-          lines.append("// !$*UTF8*$!")
-          lines.append("{")
-          lines.append("\tarchiveVersion = 1;")
-          lines.append("\tclasses = {};")
-          lines.append("\tobjectVersion = 56;")
-          lines.append("\tobjects = {")
+          out = []
+          out.append("// !$*UTF8*$!")
+          out.append("{")
+          out.append("\tarchiveVersion = 1;")
+          out.append("\tclasses = {};")
+          out.append("\tobjectVersion = 56;")
+          out.append("\tobjects = {")
 
           for f in swift_files:
-              lines.append(f"\t\t{build_files[f]} /* {f} in Sources */ = {{isa = PBXBuildFile; fileRef = {file_refs[f]} /* {f} */; }};")
-          lines.append(f"\t\t{pkg_build_file_id} /* LlamaSwift */ = {{isa = PBXBuildFile; productRef = {pkg_prod_dep_id} /* LlamaSwift */; }};")
+              out.append(f"\t\t{bfiles[f]} /* {f} in Sources */ = {{isa = PBXBuildFile; fileRef = {frefs[f]} /* {f} */; }};")
+          out.append(f"\t\t{pkg_bf} /* LlamaSwift */ = {{isa = PBXBuildFile; productRef = {pkg_dep} /* LlamaSwift */; }};")
 
-          lines.append(f"\t\t{app_ref_id} /* TortillaAI.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TortillaAI.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
+          out.append(f"\t\t{app_ref} /* TortillaAI.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TortillaAI.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
           for f in swift_files:
-              lines.append(f"\t\t{file_refs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {f}; sourceTree = \"<group>\"; }};")
+              out.append(f"\t\t{frefs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {f}; sourceTree = \"<group>\"; }};")
 
-          lines.append(f"\t\t{frameworks_phase_id} /* Frameworks */ = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({pkg_build_file_id} /* LlamaSwift */,); runOnlyForDeploymentPostprocessing = 0; }};")
+          out.append(f"\t\t{fw_phase} /* Frameworks */ = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({pkg_bf} /* LlamaSwift */,); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          lines.append(f"\t\t{main_group} = {{isa = PBXGroup; children = ({src_group} /* {src_path.name} */,{products_group} /* Products */,); sourceTree = \"<group>\"; }};")
-          lines.append(f"\t\t{products_group} /* Products */ = {{isa = PBXGroup; children = ({app_ref_id} /* TortillaAI.app */,); name = Products; sourceTree = \"<group>\"; }};")
-          src_children = "".join(f"{file_refs[f]} /* {f} */," for f in swift_files)
-          lines.append(f"\t\t{src_group} /* {src_path.name} */ = {{isa = PBXGroup; children = ({src_children}); path = {src_path.name}; sourceTree = \"<group>\"; }};")
+          out.append(f"\t\t{main_grp} = {{isa = PBXGroup; children = ({src_grp} /* {src_path.name} */,{prod_grp} /* Products */,); sourceTree = \"<group>\"; }};")
+          out.append(f"\t\t{prod_grp} /* Products */ = {{isa = PBXGroup; children = ({app_ref} /* TortillaAI.app */,); name = Products; sourceTree = \"<group>\"; }};")
+          src_kids = "".join(f"{frefs[f]} /* {f} */," for f in swift_files)
+          out.append(f"\t\t{src_grp} /* {src_path.name} */ = {{isa = PBXGroup; children = ({src_kids}); path = {src_path.name}; sourceTree = \"<group>\"; }};")
 
-          lines.append(f"\t\t{target_id} /* TortillaAI */ = {{")
-          lines.append("\t\t\tisa = PBXNativeTarget;")
-          lines.append(f"\t\t\tbuildConfigurationList = {target_config_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */;")
-          lines.append(f"\t\t\tbuildPhases = ({sources_phase_id} /* Sources */,{frameworks_phase_id} /* Frameworks */,{resources_phase_id} /* Resources */,);")
-          lines.append("\t\t\tbuildRules = ();")
-          lines.append("\t\t\tdependencies = ();")
-          lines.append("\t\t\tname = TortillaAI;")
-          lines.append(f"\t\t\tpackageProductDependencies = ({pkg_prod_dep_id} /* LlamaSwift */,);")
-          lines.append("\t\t\tproductName = TortillaAI;")
-          lines.append(f"\t\t\tproductReference = {app_ref_id} /* TortillaAI.app */;")
-          lines.append("\t\t\tproductType = \"com.apple.product-type.application\";")
-          lines.append("\t\t};")
+          out.append(f"\t\t{tgt_id} /* TortillaAI */ = {{")
+          out.append("\t\t\tisa = PBXNativeTarget;")
+          out.append(f"\t\t\tbuildConfigurationList = {t_cfg_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */;")
+          out.append(f"\t\t\tbuildPhases = ({src_phase} /* Sources */,{fw_phase} /* Frameworks */,{res_phase} /* Resources */,);")
+          out.append("\t\t\tbuildRules = ();")
+          out.append("\t\t\tdependencies = ();")
+          out.append("\t\t\tname = TortillaAI;")
+          out.append(f"\t\t\tpackageProductDependencies = ({pkg_dep} /* LlamaSwift */,);")
+          out.append("\t\t\tproductName = TortillaAI;")
+          out.append(f"\t\t\tproductReference = {app_ref} /* TortillaAI.app */;")
+          out.append("\t\t\tproductType = \"com.apple.product-type.application\";")
+          out.append("\t\t};")
 
-          lines.append(f"\t\t{project_id} /* Project object */ = {{")
-          lines.append("\t\t\tisa = PBXProject;")
-          lines.append(f"\t\t\tbuildConfigurationList = {proj_config_list} /* Build configuration list for PBXProject \"TortillaAI\" */;")
-          lines.append("\t\t\tcompatibilityVersion = \"Xcode 14.0\";")
-          lines.append("\t\t\tdevelopmentRegion = de;")
-          lines.append("\t\t\thasScannedForEncodings = 0;")
-          lines.append("\t\t\tknownRegions = (en,de,Base,);")
-          lines.append(f"\t\t\tmainGroup = {main_group};")
-          lines.append("\t\t\tpackageReferences = ();")
-          lines.append("\t\t\tproductRefGroup = Products;")
-          lines.append("\t\t\tprojectDirPath = \"\";")
-          lines.append("\t\t\tprojectRoot = \"\";")
-          lines.append(f"\t\t\ttargets = ({target_id} /* TortillaAI */,);")
-          lines.append("\t\t};")
+          out.append(f"\t\t{proj_id} /* Project object */ = {{")
+          out.append("\t\t\tisa = PBXProject;")
+          out.append(f"\t\t\tbuildConfigurationList = {proj_cfg_list} /* Build configuration list for PBXProject \"TortillaAI\" */;")
+          out.append("\t\t\tcompatibilityVersion = \"Xcode 14.0\";")
+          out.append("\t\t\tdevelopmentRegion = de;")
+          out.append("\t\t\thasScannedForEncodings = 0;")
+          out.append("\t\t\tknownRegions = (en,de,Base,);")
+          out.append(f"\t\t\tmainGroup = {main_grp};")
+          out.append("\t\t\tpackageReferences = ();")
+          out.append("\t\t\tproductRefGroup = Products;")
+          out.append("\t\t\tprojectDirPath = \"\";")
+          out.append("\t\t\tprojectRoot = \"\";")
+          out.append(f"\t\t\ttargets = ({tgt_id} /* TortillaAI */,);")
+          out.append("\t\t};")
 
-          lines.append(f"\t\t{resources_phase_id} /* Resources */ = {{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }};")
-          src_build_files = "".join(f"{build_files[f]} /* {f} in Sources */," for f in swift_files)
-          lines.append(f"\t\t{sources_phase_id} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_build_files}); runOnlyForDeploymentPostprocessing = 0; }};")
+          out.append(f"\t\t{res_phase} /* Resources */ = {{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }};")
+          src_bfiles = "".join(f"{bfiles[f]} /* {f} in Sources */," for f in swift_files)
+          out.append(f"\t\t{src_phase} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_bfiles}); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
-          lines.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
-          lines.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
-          lines.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
-          lines.append("\t\t};")
-          lines.append(f"\t\t{pkg_prod_dep_id} /* LlamaSwift */ = {{")
-          lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
-          lines.append(f"\t\t\tpackage = {pkg_ref_id};")
-          lines.append("\t\t\tproductName = LlamaSwift;")
-          lines.append("\t\t};")
+          out.append(f"\t\t{pkg_ref} /* LlamaSwift */ = {{")
+          out.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
+          out.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
+          out.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
+          out.append("\t\t};")
+          out.append(f"\t\t{pkg_dep} /* LlamaSwift */ = {{")
+          out.append("\t\t\tisa = XCSwiftPackageProductDependency;")
+          out.append(f"\t\t\tpackage = {pkg_ref};")
+          out.append("\t\t\tproductName = LlamaSwift;")
+          out.append("\t\t};")
 
-          common_settings = (
+          settings = (
               "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; "
               "CODE_SIGN_STYLE = Manual; "
               "DEVELOPMENT_TEAM = \"\"; "
@@ -158,21 +142,19 @@ jobs:
               "TARGETED_DEVICE_FAMILY = \"1\";"
           )
 
-          lines.append(f"\t\t{build_config_debug} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-Onone\";}}; name = Debug; }};")
-          lines.append(f"\t\t{build_config_release} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-O\";}}; name = Release; }};")
-          lines.append(f"\t\t{target_config_debug} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{{common_settings}}}; name = Debug; }};")
-          lines.append(f"\t\t{target_config_release} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{{common_settings}}}; name = Release; }};")
+          out.append(f"\t\t{dbg_cfg} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-Onone\";}}; name = Debug; }};")
+          out.append(f"\t\t{rel_cfg} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-O\";}}; name = Release; }};")
+          out.append(f"\t\t{t_dbg_cfg} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{{settings}}}; name = Debug; }};")
+          out.append(f"\t\t{t_rel_cfg} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{{settings}}}; name = Release; }};")
 
-          lines.append(f"\t\t{proj_config_list} /* Build configuration list for PBXProject \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({build_config_debug} /* Debug */,{build_config_release} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
-          lines.append(f"\t\t{target_config_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({target_config_debug} /* Debug */,{target_config_release} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
+          out.append(f"\t\t{proj_cfg_list} /* Build configuration list for PBXProject \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({dbg_cfg} /* Debug */,{rel_cfg} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
+          out.append(f"\t\t{t_cfg_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({t_dbg_cfg} /* Debug */,{t_rel_cfg} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
 
-          lines.append("\t};")
-          lines.append(f"\trootObject = {project_id} /* Project object */;")
-          lines.append("}")
+          out.append("\t};")
+          out.append(f"\trootObject = {proj_id} /* Project object */;")
+          out.append("}")
 
-          (proj_dir / "project.pbxproj").write_text("\n".join(lines), encoding="utf-8")
-          print("Found Swift files in:", src_path)
-          print("Generated project at:", proj_dir)
+          (proj_dir / "project.pbxproj").write_text("\n".join(out), encoding="utf-8")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
