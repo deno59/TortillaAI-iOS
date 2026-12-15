@@ -1,42 +1,34 @@
-name: Build TortillaAI IPA for ESign
-
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - "local ai/ios-app/**"
-      - "ios-app/**"
-      - ".github/workflows/build-ios-ipa.yml"
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: macos-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Generate Xcode project from Swift sources
+- name: Generate Xcode project from Swift sources
         shell: bash
         run: |
           python3 - <<'PY'
           import os, uuid, pathlib
 
-          roots = ["local ai/ios-app/TortillaAI", "ios-app/TortillaAI"]
-          src_dir = next((r for r in roots if os.path.isdir(r)), None)
+          src_dir = None
+          for root, dirs, files in os.walk("."):
+              if ".git" in root.split(os.sep):
+                  continue
+              if "App.swift" in files:
+                  src_dir = root
+                  break
+
           if not src_dir:
-              raise SystemExit("Swift source folder TortillaAI not found.")
+              print("Repository contents:")
+              for r, d, f in os.walk("."):
+                  if ".git" not in r:
+                      print(" ", r, f)
+              raise SystemExit("Swift source folder containing App.swift not found.")
 
           swift_files = sorted([
               f for f in os.listdir(src_dir)
               if f.endswith(".swift") and os.path.isfile(os.path.join(src_dir, f))
           ])
           if not swift_files:
-              raise SystemExit("No .swift files found in TortillaAI folder.")
+              raise SystemExit("No .swift files found in source folder.")
 
-          proj_dir = pathlib.Path(src_dir).parent / "TortillaAI.xcodeproj"
+          src_path = pathlib.Path(src_dir).resolve()
+          ios_dir = src_path.parent
+          proj_dir = ios_dir / "TortillaAI.xcodeproj"
           proj_dir.mkdir(parents=True, exist_ok=True)
 
           def uid():
@@ -58,7 +50,8 @@ jobs:
           resources_phase_id = uid()
           app_ref_id = uid()
           pkg_ref_id = uid()
-          pkg_product_id = uid()
+          pkg_prod_dep_id = uid()
+          pkg_build_file_id = uid()
 
           file_refs = {f: uid() for f in swift_files}
           build_files = {f: uid() for f in swift_files}
@@ -73,18 +66,18 @@ jobs:
 
           for f in swift_files:
               lines.append(f"\t\t{build_files[f]} /* {f} in Sources */ = {{isa = PBXBuildFile; fileRef = {file_refs[f]} /* {f} */; }};")
-          lines.append(f"\t\t{pkg_product_id} /* LlamaSwift */ = {{isa = PBXBuildFile; productRef = {pkg_ref_id} /* LlamaSwift */; }};")
+          lines.append(f"\t\t{pkg_build_file_id} /* LlamaSwift */ = {{isa = PBXBuildFile; productRef = {pkg_prod_dep_id} /* LlamaSwift */; }};")
 
           lines.append(f"\t\t{app_ref_id} /* TortillaAI.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TortillaAI.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
           for f in swift_files:
               lines.append(f"\t\t{file_refs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {f}; sourceTree = \"<group>\"; }};")
 
-          lines.append(f"\t\t{frameworks_phase_id} /* Frameworks */ = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({pkg_product_id} /* LlamaSwift */,); runOnlyForDeploymentPostprocessing = 0; }};")
+          lines.append(f"\t\t{frameworks_phase_id} /* Frameworks */ = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({pkg_build_file_id} /* LlamaSwift */,); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          lines.append(f"\t\t{main_group} = {{isa = PBXGroup; children = ({src_group} /* TortillaAI */,{products_group} /* Products */,); sourceTree = \"<group>\"; }};")
+          lines.append(f"\t\t{main_group} = {{isa = PBXGroup; children = ({src_group} /* {src_path.name} */,{products_group} /* Products */,); sourceTree = \"<group>\"; }};")
           lines.append(f"\t\t{products_group} /* Products */ = {{isa = PBXGroup; children = ({app_ref_id} /* TortillaAI.app */,); name = Products; sourceTree = \"<group>\"; }};")
           src_children = "".join(f"{file_refs[f]} /* {f} */," for f in swift_files)
-          lines.append(f"\t\t{src_group} /* TortillaAI */ = {{isa = PBXGroup; children = ({src_children}); path = TortillaAI; sourceTree = \"<group>\"; }};")
+          lines.append(f"\t\t{src_group} /* {src_path.name} */ = {{isa = PBXGroup; children = ({src_children}); path = {src_path.name}; sourceTree = \"<group>\"; }};")
 
           lines.append(f"\t\t{target_id} /* TortillaAI */ = {{")
           lines.append("\t\t\tisa = PBXNativeTarget;")
@@ -93,7 +86,7 @@ jobs:
           lines.append("\t\t\tbuildRules = ();")
           lines.append("\t\t\tdependencies = ();")
           lines.append("\t\t\tname = TortillaAI;")
-          lines.append(f"\t\t\tpackageProductDependencies = ({pkg_ref_id} /* LlamaSwift */,);")
+          lines.append(f"\t\t\tpackageProductDependencies = ({pkg_prod_dep_id} /* LlamaSwift */,);")
           lines.append("\t\t\tproductName = TortillaAI;")
           lines.append(f"\t\t\tproductReference = {app_ref_id} /* TortillaAI.app */;")
           lines.append("\t\t\tproductType = \"com.apple.product-type.application\";")
@@ -107,7 +100,7 @@ jobs:
           lines.append("\t\t\thasScannedForEncodings = 0;")
           lines.append("\t\t\tknownRegions = (en,de,Base,);")
           lines.append(f"\t\t\tmainGroup = {main_group};")
-          lines.append("\t\t\tpackageReferences = ();")
+          lines.append(f"\t\t\tpackageReferences = ({pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */,);")
           lines.append("\t\t\tproductRefGroup = Products;")
           lines.append("\t\t\tprojectDirPath = \"\";")
           lines.append("\t\t\tprojectRoot = \"\";")
@@ -118,14 +111,14 @@ jobs:
           src_build_files = "".join(f"{build_files[f]} /* {f} in Sources */," for f in swift_files)
           lines.append(f"\t\t{sources_phase_id} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_build_files}); runOnlyForDeploymentPostprocessing = 0; }};")
 
-          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
+          lines.append(f"\t\t{pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */ = {{")
           lines.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
           lines.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
           lines.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
           lines.append("\t\t};")
-          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
+          lines.append(f"\t\t{pkg_prod_dep_id} /* LlamaSwift */ = {{")
           lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
-          lines.append("\t\t\tpackage = " + pkg_ref_id + ";")
+          lines.append(f"\t\t\tpackage = {pkg_ref_id} /* XCRemoteSwiftPackageReference \"llama.swift\" */;")
           lines.append("\t\t\tproductName = LlamaSwift;")
           lines.append("\t\t};")
 
@@ -158,39 +151,8 @@ jobs:
           lines.append("}")
 
           (proj_dir / "project.pbxproj").write_text("\n".join(lines), encoding="utf-8")
+          print("Found Swift files in:", src_path)
           print("Generated project at:", proj_dir)
-          print("IOS_DIR=" + str(pathlib.Path(src_dir).parent))
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
-              env_f.write(f"IOS_DIR={pathlib.Path(src_dir).parent}\n")
+              env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
-
-      - name: Build unsigned iPhone app
-        shell: bash
-        run: |
-          xcodebuild \
-            -resolvePackageDependencies \
-            -project "$IOS_DIR/TortillaAI.xcodeproj"
-
-          xcodebuild \
-            -project "$IOS_DIR/TortillaAI.xcodeproj" \
-            -target TortillaAI \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath "$RUNNER_TEMP/TortillaBuild" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO
-
-          APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
-          test -d "$APP"
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/TortillaAI.app"
-          cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/TortillaAI-unsigned.ipa" Payload
-
-      - name: Upload IPA for ESign
-        uses: actions/upload-artifact@v4
-        with:
-          name: TortillaAI-unsigned-IPA
-          path: TortillaAI-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 7
