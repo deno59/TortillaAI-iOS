@@ -12,12 +12,11 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Build unsigned IPA
+      - name: Prepare Xcode project
         shell: bash
         run: |
           python3 - <<'PY'
@@ -155,18 +154,19 @@ jobs:
           out.append(f"\trootObject = {proj_id} /* Project object */;")
           out.append("}")
 
-          pbxproj = proj_dir / "project.pbxproj"
-          pbxproj.write_text("\n".join(out), encoding="utf-8")
+          (proj_dir / "project.pbxproj").write_text("\n".join(out), encoding="utf-8")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
               env_f.write(f"IOS_DIR={ios_dir}\n")
           PY
 
+      - name: Build unsigned iPhone app
+        shell: bash
+        run: |
           xcodebuild \
             -project "$IOS_DIR/TortillaAI.xcodeproj" \
             -target TortillaAI \
             -configuration Release \
             -sdk iphoneos \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/BuildOut"
