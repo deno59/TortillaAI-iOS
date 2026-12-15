@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # iOS 27's scene sizing and window behavior require the current SDK.
+    runs-on: xcode-27
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -178,6 +179,7 @@ jobs:
       - name: Build unsigned iPhone app
         shell: bash
         run: |
+          xcodebuild -version
           xcodebuild \
             -project "$IOS_DIR/TortillaAI.xcodeproj" \
             -target TortillaAI \
