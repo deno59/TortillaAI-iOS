@@ -2,30 +2,50 @@ name: Build TortillaAI IPA for ESign
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "local ai/ios-app/**"
+      - "ios-app/**"
+      - ".github/workflows/build-ios-ipa.yml"
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Extract iOS project from source archive
+      - name: Find iOS project
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/source"
-          unzip -q "$GITHUB_WORKSPACE/TortillaAI-iOS-ESign-Source.zip" -d "$RUNNER_TEMP/source"
-          test -d "$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
+          if [ -d "local ai/ios-app/TortillaAI.xcodeproj" ]; then
+            echo "IOS_DIR=local ai/ios-app" >> "$GITHUB_ENV"
+          elif [ -d "ios-app/TortillaAI.xcodeproj" ]; then
+            echo "IOS_DIR=ios-app" >> "$GITHUB_ENV"
+          else
+            echo "TortillaAI.xcodeproj was not found." >&2
+            exit 1
+          fi
 
       - name: Build unsigned iPhone app
         shell: bash
         run: |
-          PROJECT="$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
-          xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme TortillaAI
-          xcodebuild -project "$PROJECT" -scheme TortillaAI -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/TortillaBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project "$IOS_DIR/TortillaAI.xcodeproj"
+
+          xcodebuild \
+            -project "$IOS_DIR/TortillaAI.xcodeproj" \
+            -target TortillaAI \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/TortillaBuild" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
           APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
           test -d "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
