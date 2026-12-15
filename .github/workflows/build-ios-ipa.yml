@@ -25,12 +25,25 @@ jobs:
         run: |
           ICON_SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 1 \( -iname "icon.*" -o -iname "Gemini_Generated_Image_*.jpg" -o -iname "Gemini_Generated_Image_*.jpeg" -o -iname "Gemini_Generated_Image_*.png" \) | head -n 1)
           test -n "$ICON_SRC"
+
+          APP_SRC=$(find "$RUNNER_TEMP/source/ios-app" -maxdepth 2 -name "Info.plist" -exec dirname {} \; | head -n 1)
+          if [ -z "$APP_SRC" ]; then
+            APP_SRC="$RUNNER_TEMP/source/ios-app/TortillaAI"
+            mkdir -p "$APP_SRC"
+          fi
+
           ICON_SET=$(find "$RUNNER_TEMP/source/ios-app" -type d -name "AppIcon.appiconset" | head -n 1)
           if [ -z "$ICON_SET" ]; then
             ASSETS_DIR=$(find "$RUNNER_TEMP/source/ios-app" -type d -name "Assets.xcassets" | head -n 1)
-            mkdir -p "$ASSETS_DIR/AppIcon.appiconset"
+            if [ -z "$ASSETS_DIR" ]; then
+              ASSETS_DIR="$APP_SRC/Assets.xcassets"
+              mkdir -p "$ASSETS_DIR"
+              printf '{\n  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n' > "$ASSETS_DIR/Contents.json"
+            fi
             ICON_SET="$ASSETS_DIR/AppIcon.appiconset"
+            mkdir -p "$ICON_SET"
           fi
+
           sips -s format png -z 1024 1024 "$ICON_SRC" --out "$ICON_SET/AppIcon-1024.png"
           cat > "$ICON_SET/Contents.json" << 'EOF'
           {
@@ -53,10 +66,27 @@ jobs:
         shell: bash
         run: |
           PROJECT="$RUNNER_TEMP/source/ios-app/TortillaAI.xcodeproj"
+          ASSETS_DIR=$(find "$RUNNER_TEMP/source/ios-app" -type d -name "Assets.xcassets" | head -n 1)
           xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme TortillaAI
           xcodebuild -project "$PROJECT" -scheme TortillaAI -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/TortillaBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
           APP="$RUNNER_TEMP/TortillaBuild/Build/Products/Release-iphoneos/TortillaAI.app"
           test -d "$APP"
+
+          # Fallback: Icon-Dateien & Info.plist direkt im fertigen .app-Bundle setzen (falls Assets.xcassets nicht in pbxproj verlinkt war)
+          ICON_PNG="$ASSETS_DIR/AppIcon.appiconset/AppIcon-1024.png"
+          sips -s format png -z 120 120 "$ICON_PNG" --out "$APP/AppIcon60x60@2x.png"
+          sips -s format png -z 180 180 "$ICON_PNG" --out "$APP/AppIcon60x60@3x.png"
+          sips -s format png -z 152 152 "$ICON_PNG" --out "$APP/AppIcon76x76@2x~ipad.png"
+          sips -s format png -z 167 167 "$ICON_PNG" --out "$APP/AppIcon83.5x83.5@2x~ipad.png"
+
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIcons" "$APP/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIcons dict" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           ditto "$APP" "$RUNNER_TEMP/ipa/Payload/TortillaAI.app"
           cd "$RUNNER_TEMP/ipa"
@@ -67,5 +97,4 @@ jobs:
         with:
           name: TortillaAI-unsigned-IPA
           path: TortillaAI-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 7
+          if-no
