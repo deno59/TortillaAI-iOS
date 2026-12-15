@@ -18,17 +18,151 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Find iOS project
+      - name: Generate Xcode project from Swift sources
         shell: bash
         run: |
-          if [ -d "local ai/ios-app/TortillaAI.xcodeproj" ]; then
-            echo "IOS_DIR=local ai/ios-app" >> "$GITHUB_ENV"
-          elif [ -d "ios-app/TortillaAI.xcodeproj" ]; then
-            echo "IOS_DIR=ios-app" >> "$GITHUB_ENV"
-          else
-            echo "TortillaAI.xcodeproj was not found." >&2
-            exit 1
-          fi
+          python3 - <<'PY'
+          import os, uuid, pathlib
+
+          roots = ["local ai/ios-app/TortillaAI", "ios-app/TortillaAI"]
+          src_dir = next((r for r in roots if os.path.isdir(r)), None)
+          if not src_dir:
+              raise SystemExit("Swift source folder TortillaAI not found.")
+
+          swift_files = sorted([
+              f for f in os.listdir(src_dir)
+              if f.endswith(".swift") and os.path.isfile(os.path.join(src_dir, f))
+          ])
+          if not swift_files:
+              raise SystemExit("No .swift files found in TortillaAI folder.")
+
+          proj_dir = pathlib.Path(src_dir).parent / "TortillaAI.xcodeproj"
+          proj_dir.mkdir(parents=True, exist_ok=True)
+
+          def uid():
+              return uuid.uuid4().hex[:24].upper()
+
+          build_config_debug = uid()
+          build_config_release = uid()
+          proj_config_list = uid()
+          target_config_debug = uid()
+          target_config_release = uid()
+          target_config_list = uid()
+          main_group = uid()
+          src_group = uid()
+          products_group = uid()
+          project_id = uid()
+          target_id = uid()
+          sources_phase_id = uid()
+          frameworks_phase_id = uid()
+          resources_phase_id = uid()
+          app_ref_id = uid()
+          pkg_ref_id = uid()
+          pkg_product_id = uid()
+
+          file_refs = {f: uid() for f in swift_files}
+          build_files = {f: uid() for f in swift_files}
+
+          lines = []
+          lines.append("// !$*UTF8*$!")
+          lines.append("{")
+          lines.append("\tarchiveVersion = 1;")
+          lines.append("\tclasses = {};")
+          lines.append("\tobjectVersion = 56;")
+          lines.append("\tobjects = {")
+
+          for f in swift_files:
+              lines.append(f"\t\t{build_files[f]} /* {f} in Sources */ = {{isa = PBXBuildFile; fileRef = {file_refs[f]} /* {f} */; }};")
+          lines.append(f"\t\t{pkg_product_id} /* LlamaSwift */ = {{isa = PBXBuildFile; productRef = {pkg_ref_id} /* LlamaSwift */; }};")
+
+          lines.append(f"\t\t{app_ref_id} /* TortillaAI.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TortillaAI.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
+          for f in swift_files:
+              lines.append(f"\t\t{file_refs[f]} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {f}; sourceTree = \"<group>\"; }};")
+
+          lines.append(f"\t\t{frameworks_phase_id} /* Frameworks */ = {{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({pkg_product_id} /* LlamaSwift */,); runOnlyForDeploymentPostprocessing = 0; }};")
+
+          lines.append(f"\t\t{main_group} = {{isa = PBXGroup; children = ({src_group} /* TortillaAI */,{products_group} /* Products */,); sourceTree = \"<group>\"; }};")
+          lines.append(f"\t\t{products_group} /* Products */ = {{isa = PBXGroup; children = ({app_ref_id} /* TortillaAI.app */,); name = Products; sourceTree = \"<group>\"; }};")
+          src_children = "".join(f"{file_refs[f]} /* {f} */," for f in swift_files)
+          lines.append(f"\t\t{src_group} /* TortillaAI */ = {{isa = PBXGroup; children = ({src_children}); path = TortillaAI; sourceTree = \"<group>\"; }};")
+
+          lines.append(f"\t\t{target_id} /* TortillaAI */ = {{")
+          lines.append("\t\t\tisa = PBXNativeTarget;")
+          lines.append(f"\t\t\tbuildConfigurationList = {target_config_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */;")
+          lines.append(f"\t\t\tbuildPhases = ({sources_phase_id} /* Sources */,{frameworks_phase_id} /* Frameworks */,{resources_phase_id} /* Resources */,);")
+          lines.append("\t\t\tbuildRules = ();")
+          lines.append("\t\t\tdependencies = ();")
+          lines.append("\t\t\tname = TortillaAI;")
+          lines.append(f"\t\t\tpackageProductDependencies = ({pkg_ref_id} /* LlamaSwift */,);")
+          lines.append("\t\t\tproductName = TortillaAI;")
+          lines.append(f"\t\t\tproductReference = {app_ref_id} /* TortillaAI.app */;")
+          lines.append("\t\t\tproductType = \"com.apple.product-type.application\";")
+          lines.append("\t\t};")
+
+          lines.append(f"\t\t{project_id} /* Project object */ = {{")
+          lines.append("\t\t\tisa = PBXProject;")
+          lines.append(f"\t\t\tbuildConfigurationList = {proj_config_list} /* Build configuration list for PBXProject \"TortillaAI\" */;")
+          lines.append("\t\t\tcompatibilityVersion = \"Xcode 14.0\";")
+          lines.append("\t\t\tdevelopmentRegion = de;")
+          lines.append("\t\t\thasScannedForEncodings = 0;")
+          lines.append("\t\t\tknownRegions = (en,de,Base,);")
+          lines.append(f"\t\t\tmainGroup = {main_group};")
+          lines.append("\t\t\tpackageReferences = ();")
+          lines.append("\t\t\tproductRefGroup = Products;")
+          lines.append("\t\t\tprojectDirPath = \"\";")
+          lines.append("\t\t\tprojectRoot = \"\";")
+          lines.append(f"\t\t\ttargets = ({target_id} /* TortillaAI */,);")
+          lines.append("\t\t};")
+
+          lines.append(f"\t\t{resources_phase_id} /* Resources */ = {{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }};")
+          src_build_files = "".join(f"{build_files[f]} /* {f} in Sources */," for f in swift_files)
+          lines.append(f"\t\t{sources_phase_id} /* Sources */ = {{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_build_files}); runOnlyForDeploymentPostprocessing = 0; }};")
+
+          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
+          lines.append("\t\t\tisa = XCRemoteSwiftPackageReference;")
+          lines.append("\t\t\trepositoryURL = \"https://github.com/mattt/llama.swift\";")
+          lines.append("\t\t\trequirement = {kind = upToNextMajorVersion; minimumVersion = 0.1.0;};")
+          lines.append("\t\t};")
+          lines.append(f"\t\t{pkg_ref_id} /* LlamaSwift */ = {{")
+          lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
+          lines.append("\t\t\tpackage = " + pkg_ref_id + ";")
+          lines.append("\t\t\tproductName = LlamaSwift;")
+          lines.append("\t\t};")
+
+          common_settings = (
+              "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; "
+              "CODE_SIGN_STYLE = Manual; "
+              "DEVELOPMENT_TEAM = \"\"; "
+              "GENERATE_INFOPLIST_FILE = YES; "
+              "INFOPLIST_KEY_NSMicrophoneUsageDescription = \"Wird für Spracheingabe genutzt.\"; "
+              "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = \"Wird für lokales Diktat genutzt.\"; "
+              "IPHONEOS_DEPLOYMENT_TARGET = 16.4; "
+              "PRODUCT_BUNDLE_IDENTIFIER = de.tortilladih.tortillaai.ios; "
+              "PRODUCT_NAME = \"$(TARGET_NAME)\"; "
+              "SDKROOT = iphoneos; "
+              "SUPPORTED_PLATFORMS = iphoneos; "
+              "SWIFT_VERSION = 5.9; "
+              "TARGETED_DEVICE_FAMILY = \"1\";"
+          )
+
+          lines.append(f"\t\t{build_config_debug} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-Onone\";}}; name = Debug; }};")
+          lines.append(f"\t\t{build_config_release} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{SWIFT_OPTIMIZATION_LEVEL = \"-O\";}}; name = Release; }};")
+          lines.append(f"\t\t{target_config_debug} /* Debug */ = {{isa = XCBuildConfiguration; buildSettings = {{{common_settings}}}; name = Debug; }};")
+          lines.append(f"\t\t{target_config_release} /* Release */ = {{isa = XCBuildConfiguration; buildSettings = {{{common_settings}}}; name = Release; }};")
+
+          lines.append(f"\t\t{proj_config_list} /* Build configuration list for PBXProject \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({build_config_debug} /* Debug */,{build_config_release} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
+          lines.append(f"\t\t{target_config_list} /* Build configuration list for PBXNativeTarget \"TortillaAI\" */ = {{isa = XCConfigurationList; buildConfigurations = ({target_config_debug} /* Debug */,{target_config_release} /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};")
+
+          lines.append("\t};")
+          lines.append(f"\trootObject = {project_id} /* Project object */;")
+          lines.append("}")
+
+          (proj_dir / "project.pbxproj").write_text("\n".join(lines), encoding="utf-8")
+          print("Generated project at:", proj_dir)
+          print("IOS_DIR=" + str(pathlib.Path(src_dir).parent))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
+              env_f.write(f"IOS_DIR={pathlib.Path(src_dir).parent}\n")
+          PY
 
       - name: Build unsigned iPhone app
         shell: bash
