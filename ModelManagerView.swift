@@ -59,7 +59,7 @@ struct ModelManagerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("TortillaAI · Lokal")
                         .font(.headline)
-                    Text("Lade ein Modell einmal runter von qwen")
+                    Text("Lade ein Modell einmalig herunter")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
